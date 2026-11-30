@@ -87,7 +87,9 @@ Sample         immutable PCM: channels (1 or 2), sample rate, frames,
   equal-power curve, so two adjacent layers whose windows overlap by that width
   crossfade instead of switching. A width of 0 is a hard switch. A velocity
   inside the zone that no layer covers plays nothing, and the Map view marks
-  the gap; the editor never invents a fill.
+  the gap; the editor never invents a fill. A layer with no sample plays
+  nothing either, so the Map view marks the velocities only such layers cover
+  as a gap too (§13, 2026-11-30); what plays is unchanged.
 * **Round-robin is in** **(decided)**: layers of a zone that share an `rrGroup`
   number and overlapping velocity windows take turns. The rule that picks the
   next one is §2.2.
@@ -933,3 +935,36 @@ author afterwards):
 * A drop follows the pad landing: onto a zone, its layer 1 takes the sample;
   onto a key or pad, the one zone covering it does; no zone gives a new
   one-key zone; more than one is refused with a reason.
+
+**Settled on 2026-11-29, editor: adding and removing zones** (the author,
+answering qbx proposal 57, QBX-331; the details of 2026-11-30 are the
+author's answers to its open questions; built by qbx QBX-331 and QBX-338):
+
+* **Where.** New zone and Delete zone buttons in the editor's top bar; a
+  right-click menu on the Key, Map and Zone views (not the Pad view, for
+  now); Delete and Backspace remove the selected zones, except while the XML
+  command pane has the focus, where they edit the text. These two edits are
+  the only exception to "Key, Map and Pad display and select only"
+  (2026-11-03 above).
+* **A new zone's keys**: the lowest to the highest key held on the
+  instance's device MIDI input (§7, "setting a range is done by playing its
+  lowest and highest key"); with no key held, the last chord, which persists
+  after the keys are released (2026-11-30); else the right-clicked key; else
+  the last key played; otherwise refused with a reason. The menu item names
+  the range it will make.
+* **A new zone's contents**: one empty layer, `rootKey` = its lowest key,
+  velocity **1..127** (2026-11-30: a velocity-0 note-on is a note-off, so a
+  zone starting at 0 claims a velocity that never plays), the core's defaults
+  for everything else. It becomes the selection. Overlapping an existing zone
+  is allowed (§2).
+* **Delete** removes every selected zone in one undo step, with no
+  confirmation, and leaves the selection empty.
+* **A right-click on a zone that is not selected selects it first**
+  (2026-11-30), as a click does; on a selected zone it keeps the selection.
+* **A layer with no sample is a velocity gap in the Map view** (2026-11-30):
+  it plays nothing, like a velocity no layer covers, so the Map view marks
+  it the same way until a sample is dropped on it or an asset linked (§2).
+  What plays is unchanged.
+* No core change: both edits are compositions of the existing `add-zone`,
+  `remove-zone` and `select-zones` verbs; on a library instance they are
+  overlay edits (`add-zone`, `hide-zone`, §8).
