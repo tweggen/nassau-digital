@@ -90,6 +90,18 @@ Sample         immutable PCM: channels (1 or 2), sample rate, frames,
   the gap; the editor never invents a fill. A layer with no sample plays
   nothing either, so the Map view marks the velocities only such layers cover
   as a gap too (§13, 2026-11-30); what plays is unchanged.
+* **Velocities run 1..127** **(decided 2026-12-01, QBX-337)**. A MIDI 1.0
+  note-on at velocity 0 is a note-off, so no range starts below 1: `velLo`
+  and `velHi` of a zone and a layer default to 1 and 127, and an edit to 0 is
+  out of range. A zone's bottom edge is therefore 1, and a layer 1..127 sits
+  on it with nothing below to fade against (before, a default zone started at
+  0 and such a layer faded in from silence at velocity 1). A file or an
+  overlay verb written before stores `velLo="0"` (the old default): a stored
+  `velLo` or `velHi` of 0 reads as 1, on both sides of an overlay's
+  `p`/`p.was` pair, so an old program plays as it did apart from that edge,
+  and an old overlay applies without drift; the overlay keeps its own bytes.
+  A stored `velHi="0"`, a range no note could reach, reads as 1 too and so
+  plays at velocity 1.
 * **Round-robin is in** **(decided)**: layers of a zone that share an `rrGroup`
   number and overlapping velocity windows take turns. The rule that picks the
   next one is §2.2.
@@ -664,10 +676,10 @@ kept on load and written back. Proposal:
 
 ```xml
 <NassauDigitalProgram version="1" name="Kit 1" polyphony="32" busDrive="0.2" nextId="3">
-  <zone id="1" keyLo="36" keyHi="36" velLo="0" velHi="127" rootKey="36"
+  <zone id="1" keyLo="36" keyHi="36" velLo="1" velHi="127" rootKey="36"
         mode="oneshot" choke="0" output="aux1" drive="0.4" driveCurve="tube"
         filter="lp24" cutoff="8000">
-    <layer id="2" src="audio/kick.wav" velLo="0" velHi="127" velFade="0"
+    <layer id="2" src="audio/kick.wav" velLo="1" velHi="127" velFade="0"
            rrGroup="0" tune="0"/>
   </zone>
   <Pads>

@@ -219,8 +219,8 @@ const std::vector<ZoneParam>& zoneParams() {
     static const std::vector<ZoneParam> t = {
         ND_NUM(Zone, keyLo, Int, 0, 127),
         ND_NUM(Zone, keyHi, Int, 0, 127),
-        ND_NUM(Zone, velLo, Int, 0, 127),
-        ND_NUM(Zone, velHi, Int, 0, 127),
+        ND_NUM(Zone, velLo, Int, 1, 127),
+        ND_NUM(Zone, velHi, Int, 1, 127),
         ND_NUM(Zone, rootKey, Int, 0, 127),
         ND_BOOL(Zone, keyTrack),
         ND_ENUM(Zone, mode, kModeNames),
@@ -270,8 +270,8 @@ const std::vector<LayerParam>& layerParams() {
         ND_NUM(Layer, loopStart, Int, -1, kMaxFrames),
         ND_NUM(Layer, loopEnd, Int, -1, kMaxFrames),
         ND_NUM(Layer, beats, Real, 0, 1.0e6),
-        ND_NUM(Layer, velLo, Int, 0, 127),
-        ND_NUM(Layer, velHi, Int, 0, 127),
+        ND_NUM(Layer, velLo, Int, 1, 127),
+        ND_NUM(Layer, velHi, Int, 1, 127),
         ND_NUM(Layer, velFade, Int, 0, 127),
         ND_NUM(Layer, rrGroup, Int, 0, 127),
         ND_NUM(Layer, tune, Real, -96, 96),
@@ -409,6 +409,14 @@ bool parseParam(const ParamDesc<T>& p, T& obj, const std::string& text, std::str
         }
     }
     return false;
+}
+
+std::string storedParamText(const std::string& name, const std::string& text) {
+    if (name == "velLo" || name == "velHi") {
+        long long v = 0;
+        if (parseInteger(text, v) && v == 0) return "1";
+    }
+    return text;
 }
 
 template std::string formatParam<Zone>(const ZoneParam&, const Zone&);

@@ -21,7 +21,9 @@
 // saved. R4: the tables are append-only.
 //
 // Units, chosen once here and used everywhere:
-//   keys and velocities   MIDI numbers 0..127
+//   keys                  MIDI numbers 0..127
+//   velocities            MIDI numbers 1..127 (a note-on at velocity 0 is a
+//                         note-off, so no range starts below 1; QBX-337)
 //   level, outputLevel    dB
 //   tune, masterTune      semitones (fractional)
 //   pan                   -1 (left) .. +1 (right)
@@ -83,7 +85,7 @@ struct Layer {
     int64_t loopStart = -1;    ///< -1 = start
     int64_t loopEnd = -1;      ///< one past the loop's last frame; -1 = end
     double beats = 0.0;        ///< length in beats for the tempo modes; 0 = unknown
-    int velLo = 0;
+    int velLo = 1;             ///< 1..127: a velocity-0 note-on is a note-off (QBX-337)
     int velHi = 127;
     int velFade = 0;           ///< crossfade width in velocity steps (DESIGN §2)
     int rrGroup = 0;           ///< 0 = not round-robin; layers sharing a number take turns (§2.2)
@@ -101,7 +103,7 @@ struct Zone {
     uint32_t id = 0;
     int keyLo = 0;
     int keyHi = 127;
-    int velLo = 0;
+    int velLo = 1;             ///< 1..127: a velocity-0 note-on is a note-off (QBX-337)
     int velHi = 127;
     int rootKey = 60;
     bool keyTrack = true;      ///< off: every key plays at the root pitch (drums)
@@ -298,6 +300,14 @@ std::string formatParam(const ParamDesc<T>& p, const T& obj);
 /// value out of range, an unknown enum name or an invalid polyphony.
 template <typename T>
 bool parseParam(const ParamDesc<T>& p, T& obj, const std::string& text, std::string& error);
+
+/// The text a STORED attribute (a program file, an overlay's verb, its
+/// `.was`) is read as, before parseParam(). The velocity floor is 1
+/// (QBX-337, the author 2026-12-01): a writer from before it wrote velLo="0"
+/// (the old default) and could write velHi="0", so a stored velLo or velHi
+/// of 0 reads as 1. Every other text is returned unchanged. A command's
+/// absolute value is NOT mapped: an edit to velocity 0 is out of range.
+std::string storedParamText(const std::string& name, const std::string& text);
 
 /// Locale-independent shortest round-trip formatting of a double, and its
 /// inverse. "C" locale always: a host that called setlocale() (Qt does) must

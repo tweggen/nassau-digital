@@ -41,7 +41,8 @@ uint64_t rrHash(int64_t position, int key, uint32_t zoneId, int group) {
 // of the layer's window that lies inside the zone's range, the level ramps as
 // sin(pi/2 * t), so two layers overlapping by that width sum to constant
 // power. An edge on the zone's own boundary has nothing to fade against and
-// does not fade. velFade 0 is a hard switch.
+// does not fade. velFade 0 is a hard switch. The zone's bottom edge is its
+// lowest PLAYABLE velocity, never below 1 (QBX-337, see compile()).
 double velocityGain(int vel, int lo, int hi, int fade, int zoneLo, int zoneHi) {
     if (fade <= 0) return 1.0;
     double g = 1.0;
@@ -63,14 +64,14 @@ double clampd(double v, double lo, double hi) { return v < lo ? lo : (v > hi ? h
 struct LayerRt {
     uint32_t id = 0;
     int64_t start = 0, end = -1, loopStart = -1, loopEnd = -1;
-    int velLo = 0, velHi = 127, velFade = 0, rrGroup = 0;
+    int velLo = 1, velHi = 127, velFade = 0, rrGroup = 0;
     double tune = 0.0, level = 0.0, pan = 0.0, beats = 0.0;
     bool reverse = false;
 };
 
 struct ZoneRt {
     uint32_t id = 0;
-    int keyLo = 0, keyHi = 127, velLo = 0, velHi = 127, rootKey = 60;
+    int keyLo = 0, keyHi = 127, velLo = 1, velHi = 127, rootKey = 60;
     bool keyTrack = true;
     PlayMode mode = PlayMode::Gated;
     TempoMethod tempoMethod = TempoMethod::Stretch;
@@ -113,7 +114,11 @@ std::unique_ptr<ProgramRt> compile(const Program& p) {
         r.id = z.id;
         r.keyLo = z.keyLo;
         r.keyHi = z.keyHi;
-        r.velLo = z.velLo;
+        // The velocity floor is 1 (QBX-337): a note-on at velocity 0 is a
+        // note-off, so a zone "from 0" starts at 1, and a layer from 1 sits on
+        // the zone's bottom edge, with nothing below it to fade against. The
+        // reader maps a stored 0 to 1; this covers a program built in code.
+        r.velLo = std::max(z.velLo, 1);
         r.velHi = z.velHi;
         r.rootKey = z.rootKey;
         r.keyTrack = z.keyTrack;
