@@ -54,7 +54,10 @@ bool storedParams(const XmlNode& verb, const char* addressAttr, const ParamDesc<
             error = a.first + ": no " + a.first + kWasSuffix + " (the value it replaces)";
             return false;
         }
-        out.push_back({a.first, a.second, *was});
+        // A velocity bound stored as 0 reads as 1 on BOTH sides of the pair
+        // (QBX-337), as the base's own velLo="0" does when it is loaded: so an
+        // edit made on an old base neither drifts nor is refused.
+        out.push_back({a.first, storedParamText(a.first, a.second), storedParamText(a.first, *was)});
     }
     for (const auto& a : verb.attributes) {
         if (!endsWithWas(a.first)) continue;
@@ -146,7 +149,7 @@ bool readAdded(const XmlNode& verb, const std::vector<ParamDesc<T>>& table, cons
             extras.attributes.push_back(a);
             continue;
         }
-        if (!parseParam(*p, obj, a.second, error)) return false;
+        if (!parseParam(*p, obj, storedParamText(a.first, a.second), error)) return false;  // QBX-337
     }
     extras.children = verb.children;
     return true;

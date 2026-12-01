@@ -5,7 +5,7 @@
 //
 //   <NassauDigitalProgram version="1" name="Kit 1" polyphony="32" ... nextId="3">
 //     <zone id="1" keyLo="36" keyHi="36" ... mode="oneshot" output="aux1" ...>
-//       <layer id="2" src="audio/kick.wav" velLo="0" velHi="127" .../>
+//       <layer id="2" src="audio/kick.wav" velLo="1" velHi="127" .../>
 //     </zone>
 //     <Pads>
 //       <Pad n="5" key="40"/>

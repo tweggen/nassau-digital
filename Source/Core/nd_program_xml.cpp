@@ -85,7 +85,7 @@ bool readAttributes(const XmlNode& n, const std::vector<ParamDesc<T>>& table, T&
             continue;
         }
         std::string why;
-        if (!parseParam(*p, obj, a.second, why)) {
+        if (!parseParam(*p, obj, storedParamText(a.first, a.second), why)) {  // QBX-337: velocity 0 reads as 1
             error = "<" + n.name + ">: " + why;
             return false;
         }

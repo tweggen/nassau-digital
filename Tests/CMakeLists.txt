@@ -45,6 +45,9 @@ nd_add_test(tempo_tests)
 # ---- The <Pads> table (DESIGN §13, settled 2026-11-03, pads; qbx QBX-277) -----
 nd_add_test(pads_tests)
 
+# ---- The velocity floor is 1 (QBX-337, the author 2026-12-01; DESIGN §2) ------
+nd_add_test(velocity_floor_tests)
+
 # ---- C0.2: the R2 header check, on the real core and on fixtures ------------
 # The build already runs the check on Source/Core (Source/Core/CMakeLists.txt);
 # this repeats it as a test so a ctest run reports it by name, and proves the
