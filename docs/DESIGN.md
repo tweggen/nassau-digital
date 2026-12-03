@@ -108,6 +108,14 @@ Sample         immutable PCM: channels (1 or 2), sample rate, frames,
 * **Choke groups** are by group number only: a note in group *g* cuts the
   voices of group *g*, and nothing else. Zones sharing a key do not choke each
   other unless they share a group.
+* **A choke event cuts a key** **(decided 2026-12-03, QBX-355)**: besides
+  NoteOn, NoteOff and ModWheel the instrument takes `Event::Choke` with a key,
+  and every voice playing that key fades out with the **choke fade** (5 ms, the
+  fade a choke group cuts with), whether held, released or one-shot. It is not
+  a note-off: no release starts, and the zone's release time plays no part.
+  Key −1 (`Event::kEveryKey`, 255 in the event's byte) cuts every voice the
+  instance holds. NoteOff alone releases. This is what a host's per-key choke
+  means (CLAP's choke: stop now, no release); a choke group needs no event.
 * **Stable ids.** Every zone and layer has an id that never changes for its
   life and is never reused; the program keeps `nextId`. A library overlay (§8)
   and an undo step name zones by it.
@@ -261,7 +269,9 @@ Not a matrix. **One LFO**, and no routes beyond this fixed set are foreseen
 Polyphony **8, 16, 32, 64, 128 or 256 voices** **(decided)**, a fixed voice
 pool allocated when the instrument is prepared, so changing it is a state
 change, not something that happens on the audio path. The default is 32
-**(decided)**. Choke groups are applied first, then the oldest voice is stolen. Also:
+**(decided)**. Choke groups are applied first, then the oldest voice is stolen.
+A choke event (§2) fades the key's voices in place with the same choke fade, as
+a choke group does; it frees their slots when the fade ends. Also:
 output level, master tune, kit-bus drive per output (§3.1).
 
 ## 5. Play modes and loops

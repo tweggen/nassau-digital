@@ -575,6 +575,16 @@ struct Instrument::Impl {
         }
     }
 
+    // A Choke event (DESIGN §2, QBX-355): every voice playing `key`
+    // (Event::kEveryKey: every voice) fades out with the choke fade, held,
+    // released or one-shot alike. Not a note-off: no release starts.
+    void chokeKey(int key) {
+        for (int i = 0; i < numOrder; ++i) {
+            Voice& v = voices[static_cast<size_t>(order[static_cast<size_t>(i)])];
+            if (key == Event::kEveryKey || v.key == key) startFade(v);
+        }
+    }
+
     void noteOn(int key, int vel, int64_t position) {
         if (!rt) return;
         // Decide first which zones play, so a note never chokes voices it
@@ -1077,6 +1087,7 @@ void Instrument::process(int64_t timelineFrame, const Event* events, int numEven
                     break;
                 case Event::NoteOff: m.noteOff(ev.key); break;
                 case Event::ModWheel: m.modWheel = ev.value; break;
+                case Event::Choke: m.chokeKey(ev.key); break;
             }
         }
         if (pos >= n) break;

@@ -114,10 +114,18 @@ struct ModulationFrame {
 using ModulationTap = void (*)(void* user, const ModulationFrame& frame);
 
 struct Event {
-    enum Type : uint8_t { NoteOn = 0, NoteOff = 1, ModWheel = 2 };
+    /// Append-only: a new type takes the next number, none is ever renumbered.
+    /// Choke (QBX-355) cuts sharply: every voice playing `key` fades out with
+    /// the choke fade (kCutFadeSeconds, the fade a choke group uses), whether
+    /// held, released or one-shot. It is not a note-off and never starts a
+    /// release; NoteOff alone releases (DESIGN §2).
+    enum Type : uint8_t { NoteOn = 0, NoteOff = 1, ModWheel = 2, Choke = 3 };
+    /// Choke's key for every voice the instance holds, whatever its key: the
+    /// host's key -1, as a uint8_t (no MIDI key is above 127).
+    static constexpr uint8_t kEveryKey = 0xFF;
     int32_t offset = 0;  ///< frame within the block, ascending
     Type type = NoteOn;
-    uint8_t key = 0;     ///< NoteOn/NoteOff: MIDI key
+    uint8_t key = 0;     ///< NoteOn/NoteOff/Choke: MIDI key; Choke also kEveryKey
     uint8_t value = 0;   ///< NoteOn: velocity (0 = note-off); ModWheel: 0..127
 };
 

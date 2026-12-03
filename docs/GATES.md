@@ -233,6 +233,18 @@ note, group 2's amplitude unchanged (0.353504 before and after). C3.6: the
 (P+1)th note steals the oldest at P = 8, 16, 32, 64, 128, 256; 0 allocations
 in process(). Each AC watched failing under a sabotage.
 
+**C3.7 DONE 2026-12-03** (QBX-355, added after the gate). `Tests/layers_tests`
+31/31. A held voice choked by key is gone 240 samples (the 5 ms choke fade)
+after the choke and equals a render without it from there (cmp), and equals a
+render with no choke up to it (cmp); key 62 beside it unchanged (0.353504
+before and after). Exact zeros from the end of the fade on for a held, a
+released (its release tail 0.304 without the choke) and a one-shot voice, and
+for key −1 over three keys (0 voices left). The NoteOff control: 20–40 ms after
+it the tail is at 0.970000 of the held level, a linear 1 s release's 0.970000.
+Six sabotages bite: Choke as NoteOff (6 checks fail), Choke ignored (6), the
+amp release instead of the choke fade (6), key −1 not honoured (1), released
+voices skipped (1), one-shot voices skipped (2).
+
 * **C3.1** Two layers overlapping by `velFade` crossfade with equal power: the
   summed RMS across the fade stays within ± 0.5 dB; `velFade = 0` switches.
 * **C3.2** A velocity in the zone but in no layer's window is silent below
@@ -248,6 +260,10 @@ in process(). Each AC watched failing under a sabotage.
 * **C3.6** Polyphony at each of 8…256: the 9th note on an 8-voice pool steals
   the oldest; no allocation after prepare (an allocation counter, as in
   nassau-analogue's AllocTests).
+* **C3.7** Choke event (DESIGN §2): `Event::Choke` on a key makes the key's
+  voices silent within the choke fade, held, released or one-shot, and leaves
+  other keys untouched; key −1 cuts every voice; a NoteOff on the same voice
+  still releases at the zone's release.
 
 ### C4 — Envelopes and modulation
 

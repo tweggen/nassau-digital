@@ -21,6 +21,8 @@ struct Note {
 inline Note on(int64_t frame, int key, int vel = 127) { return {frame, nd::Event::NoteOn, key, vel}; }
 inline Note off(int64_t frame, int key) { return {frame, nd::Event::NoteOff, key, 0}; }
 inline Note wheel(int64_t frame, int value) { return {frame, nd::Event::ModWheel, 0, value}; }
+/// A Choke of `key`; key -1 becomes Event::kEveryKey (every voice).
+inline Note choke(int64_t frame, int key) { return {frame, nd::Event::Choke, key, 0}; }
 
 struct Stereo {
     std::vector<float> l, r;
