@@ -10,6 +10,9 @@
 // C3.5 choke: group 1 silenced within the choke fade, group 2 untouched.
 // C3.6 polyphony 8..256: the (P+1)th note steals the oldest; no allocation
 //      after prepare.
+// C3.7 choke event (QBX-355): Event::Choke fades a key's voices within the
+//      choke fade, held, released or one-shot; key -1 every voice; NoteOff on
+//      the same voice still releases.
 
 #include "nd_edit.h"
 #include "nd_instrument.h"
@@ -378,6 +381,124 @@ int main() {
         check("at every polyphony 8, 16, 32, 64, 128, 256 the (P+1)th note steals the oldest", allSteal);
         note("operator new calls inside process() over all six runs: " + std::to_string(allocs));
         check("no allocation after prepare (process() with stealing at every polyphony)", allocs == 0);
+    }
+
+    // ---------------------------------------------------------------- C3.7 ---
+    group("C3.7 choke event: a key's voices fade out within the choke fade, held, released or one-shot; "
+          "NoteOff still releases");
+    {
+        // Key 60 and 62: gated with a 1 s release (500 and 900 Hz); key 64:
+        // one-shot (700 Hz). Each zone on its own key, no choke group.
+        constexpr double kRelease = 1.0;
+        auto rig = [](Instrument& inst) {
+            inst.prepare(kRate);
+            Program prog;
+            const int keys[3] = {60, 62, 64};
+            const double freqs[3] = {500.0, 900.0, 700.0};
+            for (int i = 0; i < 3; ++i) {
+                Zone z = fullZone(i == 2 ? PlayMode::OneShot : PlayMode::Gated, keys[i]);
+                z.keyLo = z.keyHi = keys[i];
+                z.release = kRelease;
+                addZone(prog, z);
+            }
+            install(inst, prog);
+            for (int i = 0; i < 3; ++i)
+                inst.setSample(prog.zones[static_cast<size_t>(i)].layers[0].id,
+                               Sample::mono(kRate, sine(freqs[i], kRate, 2.0)));
+        };
+        const size_t t = at(0.3), len = at(0.6);
+        const size_t fade = static_cast<size_t>(std::llround(Instrument::kCutFadeSeconds * kRate));
+        const int64_t ti = static_cast<int64_t>(t);
+        auto run = [&](const std::vector<Note>& notes, int* voicesAfter = nullptr) {
+            Instrument inst;
+            rig(inst);
+            Stereo out = render(inst, notes, static_cast<int64_t>(len));
+            if (voicesAfter) *voicesAfter = inst.activeVoices();
+            return out;
+        };
+        // The first frame from which a and b agree to the end (a.l.size() if
+        // they differ at the last frame).
+        auto firstEqualFrom = [](const Stereo& a, const Stereo& b) {
+            size_t first = a.l.size();
+            for (size_t i = a.l.size(); i-- > 0;) {
+                if (a.l[i] != b.l[i] || a.r[i] != b.r[i]) break;
+                first = i;
+            }
+            return first;
+        };
+        auto silentFrom = [](const Stereo& a, size_t from) {
+            for (size_t i = from; i < a.l.size(); ++i)
+                if (a.l[i] != 0.0f || a.r[i] != 0.0f) return false;
+            return true;
+        };
+
+        // (a) A held voice choked by key, beside a voice on another key.
+        int voicesA = -1;
+        const Stereo choked = run({on(0, 60), on(0, 62), choke(ti, 60)}, &voicesA);
+        const Stereo only62 = run({on(0, 62)});
+        const Stereo plain = run({on(0, 60), on(0, 62)});
+        const size_t gone = firstEqualFrom(choked, only62);
+        note("key 60's contribution ends " + std::to_string(static_cast<long>(gone) - static_cast<long>(t)) +
+             " samples after the choke (choke fade " + std::to_string(fade) + " samples = 5 ms)");
+        check("a held voice choked by key is gone within the choke fade (after it the render equals one without it, cmp)",
+              gone <= t + fade);
+        check("...and not before the choke (up to it the render equals one with no choke, cmp)",
+              gone > t && sameBytes(choked.l, 0, plain.l, 0, t) && sameBytes(choked.r, 0, plain.r, 0, t));
+        const double before62 = toneAmp(choked.l, at(0.1), at(0.29), 900.0);
+        const double after62 = toneAmp(choked.l, at(0.35), at(0.55), 900.0);
+        note("key 62 (900 Hz) amplitude before the choke " + std::to_string(before62) + ", after " +
+             std::to_string(after62));
+        check("another key's voice is untouched: same amplitude before and after (+- 0.1 %)",
+              std::fabs(after62 / before62 - 1.0) < 1e-3);
+        check("...and the choked voice has ended (1 voice left)", voicesA == 1);
+
+        // (b) The cut alone: exact zeros after the fade, sound before it.
+        const Stereo cut60 = run({on(0, 60), choke(ti, 60)});
+        const Stereo held60 = run({on(0, 60)});
+        const double heldAmp = toneAmp(held60.l, at(0.1), at(0.29), 500.0);
+        const double cutBefore = toneAmp(cut60.l, at(0.1), at(0.29), 500.0);
+        note("key 60 (500 Hz) amplitude before the choke " + std::to_string(cutBefore) + " (" +
+             std::to_string(heldAmp) + " with no choke)");
+        check("the choked voice sounds up to the choke at the level it would have had (ratio 1 +- 0.1 %, and > 0.1)",
+              heldAmp > 0.1 && std::fabs(cutBefore / heldAmp - 1.0) < 1e-3);
+        check("from the end of the choke fade on, exact zeros on both channels", silentFrom(cut60, t + fade));
+
+        // (c) A released voice (note-off at 0.2 s, its 1 s release still
+        // running) choked at t: the release tail is cut too.
+        const Stereo relCut = run({on(0, 60), off(static_cast<int64_t>(at(0.2)), 60), choke(ti, 60)});
+        const Stereo rel = run({on(0, 60), off(static_cast<int64_t>(at(0.2)), 60)});
+        const double relAt = toneAmp(rel.l, at(0.33), at(0.35), 500.0);
+        note("the release tail with no choke, 0.33..0.35 s: " + std::to_string(relAt));
+        check("a released voice choked by key: exact zeros after the fade (its release tail still sounds without the "
+              "choke, > 0.1)",
+              silentFrom(relCut, t + fade) && relAt > 0.1 && sameBytes(relCut.l, 0, rel.l, 0, t));
+
+        // (d) A one-shot voice, which ignores note-off, is choked too.
+        const Stereo osCut = run({on(0, 64), choke(ti, 64)});
+        const Stereo os = run({on(0, 64)});
+        const double osAt = toneAmp(os.l, at(0.35), at(0.55), 700.0);
+        check("a one-shot voice choked by key: exact zeros after the fade (it still sounds without the choke, > 0.1)",
+              silentFrom(osCut, t + fade) && osAt > 0.1);
+
+        // (e) Key -1 (Event::kEveryKey): every voice the instance holds.
+        int voicesE = -1;
+        const Stereo every = run({on(0, 60), on(0, 62), on(0, 64), choke(ti, -1)}, &voicesE);
+        const double everyBefore = rms(every.l, at(0.1), at(0.29));
+        check("choke key -1 cuts every key: exact zeros after the fade, no voice left, sound before it (> 0.1 RMS)",
+              silentFrom(every, t + fade) && voicesE == 0 && everyBefore > 0.1);
+
+        // (f) Control: NoteOff on the same voice at the same frame still
+        // releases. The release is linear from 1 over kRelease, so over
+        // [t + 20 ms, t + 40 ms) the envelope averages 1 - 0.03 / kRelease.
+        int voicesF = -1;
+        const Stereo released = run({on(0, 60), off(ti, 60)}, &voicesF);
+        const double relRatio = toneAmp(released.l, t + at(0.02), t + at(0.04), 500.0) / heldAmp;
+        const double expectRatio = 1.0 - 0.03 / kRelease;
+        note("NoteOff control: amplitude 20..40 ms after the note-off / held amplitude = " + std::to_string(relRatio) +
+             " (a linear 1 s release: " + std::to_string(expectRatio) + ")");
+        check("NoteOff still releases: the tail 20..40 ms after it is the release's level (+- 1 %)",
+              std::fabs(relRatio / expectRatio - 1.0) < 0.01);
+        check("...and still sounds at the end of the render (1 voice)", voicesF == 1);
     }
 
     return summary("layers_tests");
